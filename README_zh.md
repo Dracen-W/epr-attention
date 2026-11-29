@@ -4,7 +4,7 @@
 
 **将共享距离打分、自适应衰减与静默槽折叠进标准头维度（`d_r + d_g + 2 = D`）的实验性省参注意力模块**
 
-[English](README.md) | **简体中文** · [🤗 HF 1.08B 模型权重](https://huggingface.co/DracenW/TinyLlama-1.1B-EPR-Elastic) · [🏗️ 架构图解](docs/ARCHITECTURE.md) · [📐 数学细节](docs/MATH.md) · [🗂️ v3.0 原始数据](benchmarks/raw_v3/README.md) · [🏷️ v3.0 存档](https://github.com/Dracen-W/epr-attention/releases/tag/3.0) · [🗂️ v2.0 原始数据](benchmarks/raw_v2/README.md) · [🏷️ v2.0 存档](https://github.com/Dracen-W/epr-attention/releases/tag/2.0) · [📊 v1.0 归档](docs/BENCHMARKS_zh.md) · [🏷️ v1.0 存档](https://github.com/Dracen-W/epr-attention/releases/tag/1.0)
+[English](README.md) | **简体中文** · [🤗 HF 1.08B 模型权重](https://huggingface.co/DracenW/TinyLlama-1.1B-EPR-Elastic) · [📝 24 组真实生成样本库](docs/QUALITATIVE_SAMPLES.md) · [🏗️ 架构图解](docs/ARCHITECTURE.md) · [📐 数学细节](docs/MATH.md) · [🗂️ v3.0 原始数据](benchmarks/raw_v3/README.md) · [🏷️ v3.0 存档](https://github.com/Dracen-W/epr-attention/releases/tag/3.0) · [🗂️ v2.0 原始数据](benchmarks/raw_v2/README.md) · [🏷️ v2.0 存档](https://github.com/Dracen-W/epr-attention/releases/tag/2.0) · [📊 v1.0 归档](docs/BENCHMARKS_zh.md) · [🏷️ v1.0 存档](https://github.com/Dracen-W/epr-attention/releases/tag/1.0)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Hugging Face Weights](https://img.shields.io/badge/%F0%9F%A4%97%20Weights-TinyLlama--1.1B--EPR--Elastic-ffb000)](https://huggingface.co/DracenW/TinyLlama-1.1B-EPR-Elastic)
@@ -45,6 +45,35 @@
 | **Systems：`1.1B` `8K` 稀疏跳块** *(`T=8192`, 注意力层前反向)* | `159,765 tok/s` *(稠密 EPR Flex)* | **`261,076 tok/s`** *(`W=512 + 全长全局头`)* | **相比稠密版 EPR `FlexAttention` 提速 `1.63×`** *(非对比原生 `FA2`)* |
 | **受控 `6M` 三随机种子套件** *(`49.2M tokens`, `WikiText-2`, 3 种子)* | `Llama 2: 47.68` / `FoX: 44.52` | **`37.80 ± 0.07`** *(`4×` 外推 `34.21`)* | **比 Llama 2 低 `-20.7%`**、**比 `FoX` 低 `-15.1%`**，`@1536` 捞针 `31.9%` vs `25.8%` |
 | **Track B：`TinyLlama-1.1B` 47 分钟手术** *(砍 `-22.2M` + `9.83M tokens`)* | `1K/4K PPL: 5.08 / 13,399` *(无 YaRN)* · `61.80%` | **`1K/4K PPL: 6.33 / 14.69`** · **`58.05%`** | 消除裸 RoPE `4K` 崩溃；5 榜保住 **`93.9%` 账面（`~80–83%` 超随机）**，**但域内 PPL `+25%` 且 `Passkey` `0%`** |
+
+---
+
+## 真机生成文本实测：各自最佳、各自最差与随机盲抽三组对比
+
+为杜绝主观挑样，我们在 NVIDIA L4（`bfloat16`，确定性贪婪解码 `temperature = 0`）上批量跑满 **`N = 24` 组未见过的真实样本**（`10` 组域内 `FineWeb-Edu` `128..1536 tokens` + `10` 组越界长文 `2304..3840 tokens` + `4` 组 `Passkey` 精确捞针），统一按真实后文 64 `tokens` 的客观困惑度（`gt_ppl`）排序，分别列出 **（1）各自最佳表现**、**（2）各自最差翻车案例** 与 **（3）固定随机种子盲抽两组（`seed = 20260329`）**；**其余全部 24 组一字未改的原始输出**完整归档于 **[`docs/QUALITATIVE_SAMPLES.md`](docs/QUALITATIVE_SAMPLES.md)**（[原始 JSON](benchmarks/raw_v3/qualitative_1b_24samples.json)）。
+
+### 第一组：各自最佳表现对比 *(24 组中双方各自 `gt_ppl` 最低的高光样本)*
+
+| **`TinyLlama-1.1B`（`3T` 原版）最佳样本**（`in_02_L128`，域内 `128 tokens`） | **`EPR-Elastic`（`1.08B`）最佳样本**（`ood_08_L3456`，越界 `3,456 tokens`） |
+| :--- | :--- |
+| **输入末尾**：*"...For the United States the message was to stay clear of inter-Asian disputes. China chose the area for confrontation rather well. China contends"* | **输入末尾**：*"...The CDU is also supportive of national energy self-sufficiency and of more equitable and progressive tax rates so as"* |
+| **`TinyLlama-1.1B`（`gt_ppl = 5.00`）**：`"that the shoals are part of its territory and that the Philippines has no right to claim them. The Philippines, however, has a claim to the shoals and has been trying to assert its claim for years..."` *(精准扣住前文 `"shoals"` 细节；EPR 在此短文题上 `gt_ppl = 5.86`)* | **`EPR-Elastic`（全长 `gt_ppl = 5.06` / `W=256` 驱逐 `71.9%` KV 后 `4.91`）**：`"to reduce the burden on the middle class. The Christian Democratic Union of Germany (CDU) is a Christian democratic party in Germany..."` *(原版在这道 `3,456 tokens` 题上已彻底乱码，`gt_ppl = 12,715.74`：`"ised, orised, and the part, and and and parts..."`)* |
+
+### 第二组：各自最差短板对比 *(24 组中双方各自最严重的退化/翻车现场)*
+
+| **`TinyLlama-1.1B`（`3T` 原版）最差崩溃现场**（`ood_04_L2688`，越界 `2,688 tokens`） | **`EPR-Elastic`（`1.08B`）最差翻车现场**（`passkey_02_L1024` 与 `ood_05_L3072`） |
+| :--- | :--- |
+| **输入末尾**：*"...- Kwak C, Dat Vuong K, Jankovic J. \"Premonitory sensory phenomenon in Tourette's syndrome\". Mov Disord. 2003 Dec;18(12):153"* | **输入（`passkey_02_L1024`，`974 tokens`）**：*"...[中段埋入密码 `'73941'`]... What is the pass key? The pass key is"* |
+| **`TinyLlama-1.1B`（`gt_ppl = 30,593.73`）**：`"encesences orxicning orning or orningningningningningencesencesencesencesencesencesencesencesencesencesencesences orcibleencesences..."` *(超出 `2048` 后裸 RoPE 相位彻底崩坏；EPR 同题保持正常文献格式 `gt_ppl = 12.23`：`"9–40 PMID 14729929..."`)* | **`EPR-Elastic`（`Passkey` 捞针失败 ❌）**：`"a key that is used to open the computer. The key is a key that"` *(`9.8M tokens` 极短续训尚未唤醒全局 `NoPE` 头，而同题原版精准答出 **`"73941. Remember it. 73941"` ✅**；此外 EPR 在 `FineWeb` 最高 PPL 为 `ood_05_L3072` 的 `25.58`，并在 `in_10_L1536` 出现排比句复读)* |
+
+### 第三组：固定种子盲抽同题对比 *(`random.Random(20260329)` 随机抽取 1 组域内 + 1 组越界)*
+
+| 盲抽样本与输入末尾 | `TinyLlama-1.1B`（`3T` 原版，裸 RoPE） | `EPR-Elastic`（`1.08B`，省 `-22.2M` 参数，`W=256` 驱逐态） |
+| :--- | :--- | :--- |
+| **`in_09_L1536`** *(`1,536 tokens`，域内)*<br>*"...subtle distortions of activities and thoughts that are positive: sinful meditations do not occur in"* | **`gt_ppl = 20.24`**：`"the absence of positive thoughts, and the sinful act of stealing does not occur in the absence of positive thoughts. The problem of sin is not a problem of the brain, but a problem of the heart..."` | **`gt_ppl = 22.09`** *(全长 KV 为 `22.49`)*：`"the context of a sinful mind, and sinful thoughts do not occur in a sinful mind. The most important point is that the teshuvah of the soul is not a matter of the mind, but of the heart..."` |
+| **`ood_09_L3840`** *(`3,840 tokens`，越界)*<br>*"...Barbara W. Murck, Brian J. Skinner, Geology Today: Understanding Our Planet, Study Guide, Wiley, ISBN 978-0-471"* | **`gt_ppl = 7,872.23`**：`", about about P, P P, P P P P and and and Pe P P from from from from from from from from from from from from from from from P or and and P. e. P later, later, by by by..."` | **`gt_ppl = 12.93`** *(全长 KV 为 `12.50`)*：`"-72999-9, 2005, p. 10. - B. J. Winkleman, The Geology of the Earth, 2nd ed. (Oxford University Press, 2005), pp. 25–2"` |
+
+> 📂 **其余全部 24 组样本的输入片段、真实原文续写与逐字生成输出见 [`docs/QUALITATIVE_SAMPLES.md`](docs/QUALITATIVE_SAMPLES.md)。**
 
 ---
 

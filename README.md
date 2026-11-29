@@ -4,7 +4,7 @@
 
 **An Experimental Geometry-Folded Attention Module (`d_r + d_g + 2 = D`) for Lower `Q/K` Parameters and Asymmetric Paged KV Caching**
 
-**English** | [简体中文](README_zh.md) · [🤗 HF 1.08B Model](https://huggingface.co/DracenW/TinyLlama-1.1B-EPR-Elastic) · [🏗️ Architecture Guide](docs/ARCHITECTURE.md) · [📐 Math Details](docs/MATH.md) · [🗂️ Raw v3.0 Data](benchmarks/raw_v3/README.md) · [🏷️ v3.0 Release](https://github.com/Dracen-W/epr-attention/releases/tag/3.0) · [🗂️ Raw v2.0 Data](benchmarks/raw_v2/README.md) · [🏷️ v2.0 Release](https://github.com/Dracen-W/epr-attention/releases/tag/2.0) · [📊 v1.0 Archive](docs/BENCHMARKS.md) · [🏷️ v1.0 Release](https://github.com/Dracen-W/epr-attention/releases/tag/1.0)
+**English** | [简体中文](README_zh.md) · [🤗 HF 1.08B Model](https://huggingface.co/DracenW/TinyLlama-1.1B-EPR-Elastic) · [📝 24 Generation Samples](docs/QUALITATIVE_SAMPLES.md) · [🏗️ Architecture Guide](docs/ARCHITECTURE.md) · [📐 Math Details](docs/MATH.md) · [🗂️ Raw v3.0 Data](benchmarks/raw_v3/README.md) · [🏷️ v3.0 Release](https://github.com/Dracen-W/epr-attention/releases/tag/3.0) · [🗂️ Raw v2.0 Data](benchmarks/raw_v2/README.md) · [🏷️ v2.0 Release](https://github.com/Dracen-W/epr-attention/releases/tag/2.0) · [📊 v1.0 Archive](docs/BENCHMARKS.md) · [🏷️ v1.0 Release](https://github.com/Dracen-W/epr-attention/releases/tag/1.0)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Hugging Face Weights](https://img.shields.io/badge/%F0%9F%A4%97%20Weights-TinyLlama--1.1B--EPR--Elastic-ffb000)](https://huggingface.co/DracenW/TinyLlama-1.1B-EPR-Elastic)
@@ -45,6 +45,35 @@
 | **Systems: `1.1B` `8K` Sparse `BlockMask`** *(`T=8192`, Attn Fwd+Bwd)* | `159,765 tok/s` *(Dense EPR Flex)* | **`261,076 tok/s`** *(`W=512 + Full Global`)* | **`1.63×` vs. dense EPR `FlexAttention`** *(not vs. native `FA2`)* |
 | **Controlled `6M` 3-Seed Suite** *(`49.2M` tok, `WikiText-2`, 3 seeds)* | `Llama 2: 47.68` / `FoX: 44.52` | **`37.80 ± 0.07`** *(`4×` Extrap `34.21`)* | **`-20.7%` vs. Llama 2**, **`-15.1%` vs. `FoX`**, **`+6.1%` `@1536` Passkey** (`31.9%` vs. `25.8%`) |
 | **Track B: `TinyLlama-1.1B` 47-Min Surgery** *(`-22.2M` cut + `9.83M` tok)* | `1K/4K PPL: 5.08 / 13,399` *(no YaRN)* · `61.80%` | **`1K/4K PPL: 6.33 / 14.69`** · **`58.05%`** | Avoids naked-RoPE `4K` cliff; **`93.9%` nominal (`~80–83%` >chance)** MC, **but `+25%` in-domain PPL & `0%` Passkey** |
+
+---
+
+## Side-by-Side Real Generation Samples: Best, Worst & Blind Random Draws
+
+To avoid cherry-picking, we evaluated **`N = 24` real samples** (`10` in-domain `FineWeb-Edu` `128..1536` tokens + `10` out-of-window `FineWeb-Edu` `2304..3840` tokens + `4` `Passkey` probes) on NVIDIA L4 (`bfloat16`, deterministic greedy `temperature = 0`), ranking every sample objectively by teacher-forced ground-truth continuation perplexity (`gt_ppl` on the real next 64 tokens). Below are **(1) each model's best sample**, **(2) each model's worst failure**, and **(3) two fixed-seed blind random draws (`seed = 20260329`)**; **all 24 unedited samples** are archived in **[`docs/QUALITATIVE_SAMPLES.md`](docs/QUALITATIVE_SAMPLES.md)** ([raw JSON](benchmarks/raw_v3/qualitative_1b_24samples.json)).
+
+### Group 1 — Best vs. Best *(Each Model's Lowest-PPL Sample Across All 24 Runs)*
+
+| **`TinyLlama-1.1B` (`3T` Base)'s Best Sample** (`in_02_L128`, `128` in-domain tokens) | **`EPR-Elastic` (`1.08B`)'s Best Sample** (`ood_08_L3456`, `3,456` out-of-window tokens) |
+| :--- | :--- |
+| **Prompt tail**: *"...For the United States the message was to stay clear of inter-Asian disputes. China chose the area for confrontation rather well. China contends"* | **Prompt tail**: *"...The CDU is also supportive of national energy self-sufficiency and of more equitable and progressive tax rates so as"* |
+| **`TinyLlama-1.1B` (`gt_ppl = 5.00`)**: `"that the shoals are part of its territory and that the Philippines has no right to claim them. The Philippines, however, has a claim to the shoals and has been trying to assert its claim for years..."` *(recalls exact `"shoals"` entity from earlier context; EPR on this prompt: `gt_ppl = 5.86`)* | **`EPR-Elastic` (`gt_ppl = 5.06` Full / `4.91` at `W=256`, `-71.9%` KV)**: `"to reduce the burden on the middle class. The Christian Democratic Union of Germany (CDU) is a Christian democratic party in Germany..."` *(Base on this `3,456`-tok prompt collapses to `gt_ppl = 12,715.74`: `"ised, orised, and the part, and and and parts..."`)* |
+
+### Group 2 — Worst vs. Worst *(Each Model's Worst Breakdown / Failure Mode)*
+
+| **`TinyLlama-1.1B` (`3T` Base)'s Worst Breakdown** (`ood_04_L2688`, `2,688` OOD tokens) | **`EPR-Elastic` (`1.08B`)'s Worst Failure Modes** (`passkey_02_L1024` & `ood_05_L3072`) |
+| :--- | :--- |
+| **Prompt tail**: *"...- Kwak C, Dat Vuong K, Jankovic J. \"Premonitory sensory phenomenon in Tourette's syndrome\". Mov Disord. 2003 Dec;18(12):153"* | **Prompt (`passkey_02_L1024`, `974` tokens)**: *"...[needle `'73941'` buried at midpoint]... What is the pass key? The pass key is"* |
+| **`TinyLlama-1.1B` (`gt_ppl = 30,593.73`)**: `"encesences orxicning orning or orningningningningningencesencesencesencesencesencesencesencesencesencesencesences orcibleencesences..."` *(unscaled RoPE phase meltdown past `2048`; EPR on this prompt stays intact at `gt_ppl = 12.23`: `"9–40 PMID 14729929..."`)* | **`EPR-Elastic` (`Passkey Miss ❌`)**: `"a key that is used to open the computer. The key is a key that"` *(global `NoPE` head still asleep after `9.8M` CPT tokens, whereas `TinyLlama-1.1B` hits **`"73941. Remember it. 73941"` ✅**; EPR's highest `FineWeb` PPL is `25.58` on `ood_05_L3072`, plus bullet repetition on `in_10_L1536`)* |
+
+### Group 3 — Blind Random Draw (`random.Random(20260329)` — 1 In-Domain + 1 Out-of-Window)
+
+| Sample & Prompt Tail | `TinyLlama-1.1B` (`3T` Unscaled RoPE) | `EPR-Elastic` (`1.08B`, `-22.2M` Params, `W=256` Evicted) |
+| :--- | :--- | :--- |
+| **`in_09_L1536`** *(`1,536` tok, In-Domain)*<br>*"...subtle distortions of activities and thoughts that are positive: sinful meditations do not occur in"* | **`gt_ppl = 20.24`**: `"the absence of positive thoughts, and the sinful act of stealing does not occur in the absence of positive thoughts. The problem of sin is not a problem of the brain, but a problem of the heart..."` | **`gt_ppl = 22.09`** *(`22.49` Full KV)*: `"the context of a sinful mind, and sinful thoughts do not occur in a sinful mind. The most important point is that the teshuvah of the soul is not a matter of the mind, but of the heart..."` |
+| **`ood_09_L3840`** *(`3,840` tok, Out-of-Window)*<br>*"...Barbara W. Murck, Brian J. Skinner, Geology Today: Understanding Our Planet, Study Guide, Wiley, ISBN 978-0-471"* | **`gt_ppl = 7,872.23`**: `", about about P, P P, P P P P and and and Pe P P from from from from from from from from from from from from from from from P or and and P. e. P later, later, by by by..."` | **`gt_ppl = 12.93`** *(`12.50` Full KV)*: `"-72999-9, 2005, p. 10. - B. J. Winkleman, The Geology of the Earth, 2nd ed. (Oxford University Press, 2005), pp. 25–2"` |
+
+> 📂 **See all 24 unedited prompts, reference continuations, and verbatim outputs in [`docs/QUALITATIVE_SAMPLES.md`](docs/QUALITATIVE_SAMPLES.md).**
 
 ---
 
